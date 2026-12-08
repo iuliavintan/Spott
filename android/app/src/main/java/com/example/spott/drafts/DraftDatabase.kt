@@ -33,7 +33,6 @@ interface DraftDao {
     @Insert
     suspend fun insert(draft: DraftEntity)
 
-    // An UPDATE cannot recreate a deleted draft and never changes its identity or creation time.
     @Query("""UPDATE parking_report_drafts SET location = :location, latitude = :latitude,
         longitude = :longitude, notes = :notes, updatedAt = MAX(createdAt, updatedAt, :updatedAt)
         WHERE id = :id""")
@@ -43,7 +42,18 @@ interface DraftDao {
     suspend fun delete(id: String)
 }
 
-@Database(entities = [DraftEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DraftEntity::class, com.example.spott.car.SavedCarEntity::class], version = 2, exportSchema = true)
 abstract class DraftDatabase : RoomDatabase() {
     abstract fun draftDao(): DraftDao
+    abstract fun savedCarDao(): com.example.spott.car.SavedCarDao
+
+    companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS saved_car_location (
+                    slot INTEGER NOT NULL PRIMARY KEY CHECK(slot = 1), latitude REAL NOT NULL,
+                    longitude REAL NOT NULL, confirmedAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)""")
+            }
+        }
+    }
 }

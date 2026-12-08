@@ -33,11 +33,12 @@ import org.maplibre.android.maps.MapView
 @Composable
 fun NativeParkingMap(state: MapUiState, dark: Boolean, bottomInset: Dp,
     onSelectPoint: (GeoPoint) -> Unit, onSelectDraft: (String) -> Unit,
-    onCameraMoved: (GeoPoint) -> Unit, onLoaded: () -> Unit) {
+    onCameraMoved: (GeoPoint) -> Unit, onSelectCar: () -> Unit = {}, styleJson: String? = null, onLoaded: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val pointCallback by rememberUpdatedState(onSelectPoint)
     val draftCallback by rememberUpdatedState(onSelectDraft)
+    val carCallback by rememberUpdatedState(onSelectCar)
     val cameraCallback by rememberUpdatedState(onCameraMoved)
     val loadedCallback by rememberUpdatedState(onLoaded)
     var latitude by rememberSaveable { mutableDoubleStateOf(state.cameraTarget.latitude) }
@@ -48,12 +49,12 @@ fun NativeParkingMap(state: MapUiState, dark: Boolean, bottomInset: Dp,
         MapLibre.getInstance(context)
         NativeMapController(MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)),
             GeoPoint(latitude, longitude), zoom,
-            { pointCallback(it) }, { draftCallback(it) }, { point, level ->
+            { pointCallback(it) }, { draftCallback(it) }, { carCallback() }, { point, level ->
                 latitude = point.latitude
                 longitude = point.longitude
                 zoom = level
                 cameraCallback(point)
-            }, { loadedCallback() })
+            }, { loadedCallback() }, styleJson)
     }
     DisposableEffect(controller, owner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -93,8 +94,10 @@ private class NativeMapController(
     initialZoom: Double,
     private val selectPoint: (GeoPoint) -> Unit,
     private val selectDraft: (String) -> Unit,
+    private val selectCar: () -> Unit,
     private val cameraMoved: (GeoPoint, Double) -> Unit,
-    private val loaded: () -> Unit
+    private val loaded: () -> Unit,
+    private val styleJson: String?
 ) {
     private var map: MapLibreMap? = null
     private var state = MapUiState()
@@ -105,13 +108,15 @@ private class NativeMapController(
     private var bottomPadding = 128f
     private val markers = mutableMapOf<String, Marker>()
     private var temporary: Marker? = null
+    private var parkedCar: Marker? = null
     private val density = view.resources.displayMetrics.density
     private val savedIcon = icon(Color.rgb(0, 107, 96))
     private val selectionIcon = icon(Color.rgb(239, 157, 20))
+    private val carIcon = carIcon()
 
     init {
         view.onCreate(null)
-        view.contentDescription = "Parking draft map. Touch and hold to choose a location."
+        view.contentDescription = "Parking map. Touch and hold to choose a location. Use My parked car for accessible car details."
         view.getMapAsync { ready ->
             if (!destroyed) {
                 map = ready
@@ -120,14 +125,15 @@ private class NativeMapController(
                     .zoom(if (requestedCenter != null) 16.0 else initialZoom).build()
                 ready.addOnMapLongClickListener { selectPoint(it.point()); true }
                 ready.setOnMarkerClickListener { marker ->
-                    markers.entries.firstOrNull { it.value.id == marker.id }?.let { selectDraft(it.key) }
+                    if (parkedCar?.id == marker.id) selectCar()
+                    else markers.entries.firstOrNull { it.value.id == marker.id }?.let { selectDraft(it.key) }
                     true
                 }
                 ready.addOnCameraIdleListener {
                     ready.cameraPosition.target?.let { cameraMoved(it.point(), ready.cameraPosition.zoom) }
                 }
                 ready.uiSettings.isLogoEnabled = false
-                ready.setStyle(styleUrl.ifBlank { "https://tiles.openfreemap.org/styles/liberty" }) {
+                applyStyle(styleJson ?: styleUrl.ifBlank { "https://tiles.openfreemap.org/styles/liberty" }) {
                     if (!destroyed) { syncMarkers(); requestedCenter?.let { center(it) }; loaded() }
                 }
             }
@@ -138,14 +144,19 @@ private class NativeMapController(
     fun update(next: MapUiState, dark: Boolean, bottom: Float) {
         state = next
         bottomPadding = bottom
-        val desired = "https://tiles.openfreemap.org/styles/" + if (dark) "dark" else "liberty"
+        val desired = styleJson ?: ("https://tiles.openfreemap.org/styles/" + if (dark) "dark" else "liberty")
         if (desired != styleUrl) {
             styleUrl = desired
-            map?.setStyle(desired) { if (!destroyed) { syncMarkers(); loaded() } }
+            applyStyle(desired) { if (!destroyed) { syncMarkers(); loaded() } }
         }
         map?.uiSettings?.setAttributionMargins((8 * density).toInt(), 0, 0, ((bottom + 12) * density).toInt())
         updatePadding()
         syncMarkers()
+    }
+
+    private fun applyStyle(value: String, onReady: () -> Unit) {
+        if (styleJson != null) map?.setStyle(org.maplibre.android.maps.Style.Builder().fromJson(value)) { onReady() }
+        else map?.setStyle(value) { onReady() }
     }
 
     private fun updatePadding() {
@@ -156,7 +167,9 @@ private class NativeMapController(
 
     fun center(point: GeoPoint) {
         requestedCenter = point
-        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(point.latLng(), 16.0))
+        val update = CameraUpdateFactory.newLatLngZoom(point.latLng(), 16.0)
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) map?.animateCamera(update)
+        else map?.moveCamera(update)
     }
 
     private fun syncMarkers() {
@@ -169,13 +182,21 @@ private class NativeMapController(
             if (existing == null) markers[id] = ready.addMarker(MarkerOptions().position(point).title(draft.location).icon(savedIcon))
             else { existing.position = point; existing.title = draft.location }
         }
+        val car = state.savedCar
+        if (car == null) {
+            parkedCar?.let { ready.removeMarker(it) }
+            parkedCar = null
+        } else {
+            if (parkedCar == null) parkedCar = ready.addMarker(MarkerOptions().position(car.point.latLng()).title("My parked car").icon(carIcon))
+            else parkedCar!!.position = car.point.latLng()
+        }
         val selected = state.selection
         if (selected == null) {
             temporary?.let { ready.removeMarker(it) }
             temporary = null
         } else if (!dragging) {
-            if (temporary == null) temporary = ready.addMarker(MarkerOptions().position(selected.point.latLng()).icon(selectionIcon))
-            else temporary!!.position = selected.point.latLng()
+            if (temporary == null) temporary = ready.addMarker(MarkerOptions().position(selected.point.latLng()).icon(if (state.selectingCar) carIcon else selectionIcon))
+            else { temporary!!.position = selected.point.latLng(); temporary!!.icon = if (state.selectingCar) carIcon else selectionIcon }
         }
     }
 
@@ -203,6 +224,22 @@ private class NativeMapController(
                 dragging
             }
         }
+    }
+
+    private fun carIcon(): Icon {
+        val size = (48 * density).toInt()
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.WHITE
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.48f, paint)
+        paint.color = Color.rgb(0, 107, 96)
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.42f, paint)
+        androidx.core.content.ContextCompat.getDrawable(view.context, com.example.spott.R.drawable.ic_parked_car)?.apply {
+            setBounds(size / 5, size / 5, size * 4 / 5, size * 4 / 5)
+            draw(canvas)
+        }
+        return IconFactory.getInstance(view.context).fromBitmap(bitmap)
     }
 
     private fun icon(color: Int): Icon {

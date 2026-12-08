@@ -1,6 +1,6 @@
 # Spott — Functional Documentation
 
-Spott combines an Android application and backend services for saving a car location, sharing departure reports, discovering parking, and receiving nearby alerts. The Android app implements local unpublished draft CRUD, a MapLibre/OpenFreeMap map, Geoapify address search, and location selection. The authenticated parking functionality described here remains planned.
+Spott combines an Android application and backend services for saving a car location, sharing departure reports, discovering parking, and receiving nearby alerts. The Android app implements local unpublished draft CRUD, a MapLibre/OpenFreeMap map, Geoapify address search, and location selection. It also implements one private saved-car position per installation with confirmed GPS/manual saving, viewing, adjustment and clearing. The diagrams describe the target authenticated system; this local prototype has no account. See the [implementation guide](../SAVE_MY_CAR.md).
 
 The [project overview](../../README.md#planned-features) separates the core MVP from the next iteration. Assisted parking suggestions, geofencing, active-search alerts, heatmaps, and the confidence indicator belong to the next iteration.
 
@@ -26,7 +26,7 @@ The Spott boundary includes the Android app and its backend. Device location/act
 - **External Navigation Service:** receives a destination from Spott and provides route guidance.
 - **Push Notification Service:** delivers alerts requested by the Spott backend.
 
-Parking operations require authentication.
+The target community system requires authentication. The implemented local prototype stores one private saved car per installation and unpublished drafts without an account.
 
 ## Use-case descriptions
 

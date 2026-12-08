@@ -1,5 +1,10 @@
 package com.example.spott.ui.drafts
 
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import com.example.spott.ui.theme.SpottStatus
+import com.example.spott.ui.theme.SpottSection
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +36,7 @@ private fun DraftPage(title: String, onBack: (() -> Unit)? = null, busy: Boolean
     action: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     BackHandler(enabled = busy) { /* Finish the local write before leaving this screen. */ }
     Scaffold(topBar = { TopAppBar(title = { Text(title) }, navigationIcon = {
-        if (onBack != null) TextButton(onClick = onBack, enabled = !busy) { Text("Back") }
+        if (onBack != null) IconButton(onClick = onBack, enabled = !busy) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
     }) }, floatingActionButton = action) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) { content() }
@@ -50,18 +55,24 @@ private fun MessageState(title: String, message: String, onRetry: (() -> Unit)? 
 
 @Composable
 fun DraftListScreen(state: LoadState<List<ParkingReportDraft>>, onRetry: () -> Unit, onCreate: () -> Unit, onOpen: (String) -> Unit, onBack: (() -> Unit)? = null) {
-    DraftPage(title = "Saved drafts", onBack = onBack, action = { ExtendedFloatingActionButton(onClick = onCreate) { Text("New draft") } }) {
+    DraftPage(title = "Saved drafts", onBack = onBack, action = { ExtendedFloatingActionButton(onClick = onCreate) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("New draft") } }) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { Text("Draft reports", style = MaterialTheme.typography.headlineMedium) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your places, ready.", style = MaterialTheme.typography.headlineMedium)
+                    Text("Private drafts. Share only when you choose.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             when (state) {
                 LoadState.Loading -> item { CircularProgressIndicator() }
                 LoadState.Error -> item { MessageState("Could not load drafts", "Your stored drafts have not been changed.", onRetry) }
                 is LoadState.Ready -> {
                     if (state.value.isEmpty()) item { MessageState("Your next report starts here", "Save a location and a few notes as a draft. Use New draft to get started.") }
                     items(state.value, key = { it.id }) { draft ->
-                        Card(onClick = { onOpen(draft.id) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("UNPUBLISHED DRAFT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Card(onClick = { onOpen(draft.id) }, modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SpottStatus("Unpublished draft", Icons.Rounded.EditNote)
                                 Text(draft.location, style = MaterialTheme.typography.titleLarge)
                                 Text(draft.notes.ifBlank { "No notes added" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                                 Text("Updated ${formatDraftTimestamp(draft.updatedAt)}", style = MaterialTheme.typography.bodySmall)
@@ -82,9 +93,12 @@ fun DraftEditorScreen(state: EditorState, editing: Boolean, onInput: (DraftInput
             state.loading -> CircularProgressIndicator(Modifier.padding(16.dp))
             state.missing -> MessageState("Draft no longer exists", "Return to the list to choose another draft.")
             state.loadFailed -> MessageState("Could not open draft", "Try loading it again.", onRetry)
-            else -> Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            else -> Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val input = state.input
-                if (onPickLocation != null) FilledTonalButton(onClick = onPickLocation, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (editing) "Fine-tune your place." else "Keep a place in mind.", style = MaterialTheme.typography.headlineSmall)
+                Text("Add a location and the details you want to remember.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onPickLocation != null) FilledTonalButton(onClick = onPickLocation, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Icon(Icons.Rounded.AddLocationAlt, null); Spacer(Modifier.width(8.dp))
                     Text(if (input.latitude.isBlank()) "Choose location on map" else "Adjust location on map")
                 }
                 OutlinedTextField(value = input.location, onValueChange = { onInput(input.copy(location = it)) }, label = { Text("Location / address") }, modifier = Modifier.fillMaxWidth(), enabled = !state.busy,
@@ -112,22 +126,26 @@ fun DraftEditorScreen(state: EditorState, editing: Boolean, onInput: (DraftInput
 fun DraftDetailsScreen(state: LoadState<ParkingReportDraft?>, deletion: DeleteState, onRetry: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onBack: () -> Unit, onShowMap: (() -> Unit)? = null) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     DraftPage("Draft details", onBack, deletion.busy) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (state) {
                 LoadState.Loading -> CircularProgressIndicator()
                 LoadState.Error -> MessageState("Could not load draft", "Try loading it again.", onRetry)
                 is LoadState.Ready -> {
                     val draft = state.value
                     if (draft == null) MessageState("Draft no longer exists", "Return to the list to choose another draft.") else {
-                        Text("Unpublished draft", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        SpottStatus("Unpublished draft", Icons.Rounded.EditNote)
                         Text(draft.location, style = MaterialTheme.typography.headlineMedium)
-                        Text("Notes", style = MaterialTheme.typography.titleMedium)
-                        Text(draft.notes.ifBlank { "No notes added" })
+                        SpottSection {
+                            Text("Notes", style = MaterialTheme.typography.titleMedium)
+                            Text(draft.notes.ifBlank { "No notes added" })
+                        }
                         if (draft.latitude != null && draft.longitude != null) Text("Coordinates: ${draft.latitude}, ${draft.longitude}")
                         if (draft.mapPointOrNull() != null && onShowMap != null) FilledTonalButton(onClick = onShowMap, enabled = !deletion.busy, modifier = Modifier.fillMaxWidth()) { Text("Show on map") }
                         HorizontalDivider()
-                        Text("Created ${formatDraftTimestamp(draft.createdAt)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Updated ${formatDraftTimestamp(draft.updatedAt)}", style = MaterialTheme.typography.bodyMedium)
+                        SpottSection {
+                            Text("Created ${formatDraftTimestamp(draft.createdAt)}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Updated ${formatDraftTimestamp(draft.updatedAt)}", style = MaterialTheme.typography.bodyMedium)
+                        }
                         Button(onClick = onEdit, enabled = !deletion.busy, modifier = Modifier.fillMaxWidth()) { Text("Edit draft") }
                         OutlinedButton(onClick = { confirmDelete = true }, enabled = !deletion.busy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                             Text(if (deletion.busy) "Deleting…" else "Delete draft")

@@ -46,6 +46,7 @@ android {
         compose = true
         resValues = true
     }
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
 }
 
 ksp {

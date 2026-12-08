@@ -1,8 +1,10 @@
 # Spott — Community-Driven Smart Parking Assistant
 
-Spott is a planned Android application that helps drivers find street parking through community reports, parking map data, and optional phone activity signals. Drivers can report an upcoming departure, confirm that they have left, and help nearby drivers discover recently vacated spots.
+Spott is an Android application that helps drivers find street parking through community reports, parking map data, and optional phone activity signals. Drivers can report an upcoming departure, confirm that they have left, and help nearby drivers discover recently vacated spots.
 
-> **Project status:** Spott opens on an interactive MapLibre/OpenFreeMap map with Geoapify address search, location selection, and Room-backed unpublished parking drafts. Saved drafts support creation, viewing, editing, deletion, and persistence. The authenticated community workflow and backend services are planned.
+> **Project status:** Spott opens on an interactive MapLibre/OpenFreeMap map with Geoapify address search, location selection, and Room-backed unpublished parking drafts. Saved drafts support creation, viewing, editing, deletion, and persistence. Save My Car stores one private position on this installation, with GPS or manual selection, explicit confirmation, adjustment and clearing. Shared Material 3 styling supports light and dark themes. The authenticated community workflow and backend services are planned.
+
+See the [Save My Car implementation and demonstration guide](docs/SAVE_MY_CAR.md) for architecture, source walkthrough, design decisions and professor preparation.
 
 See [Maps and Places setup](android/MAPS_SETUP.md) to configure your Geoapify search key. The map and saved-draft CRUD work without a key.
 
@@ -28,7 +30,7 @@ See the [functional documentation](docs/uml/README.md) for diagrams, actors, sce
 
 ## How it should work
 
-Parking operations require an authenticated account.
+The local prototype supports private saved-car positions and unpublished drafts without an account. The planned community parking operations below require authentication.
 
 1. **Save the car location:** The driver selects and confirms a position. Optional device signals can suggest a position for review. Saving it keeps one private car location per account.
 2. **Report an upcoming departure:** The driver explicitly publishes a report at the saved or a manually selected position. A return-to-car prompt can suggest this action. The report starts as `POTENTIALLY_LEAVING`.

@@ -12,6 +12,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
+import com.example.spott.car.*
 import com.example.spott.SpottApplication
 import com.example.spott.drafts.ParkingDraftRepository
 import com.example.spott.map.*
@@ -30,11 +31,12 @@ private fun Bundle.location() = SelectedLocation(GeoPoint(getDouble("lat"), getD
 
 @Composable
 fun SpottApp(repository: ParkingDraftRepository, searchProvider: LocationSearch? = null,
-    resolver: AddressResolver? = null, mapConfigured: Boolean? = null) {
+    resolver: AddressResolver? = null, mapConfigured: Boolean? = null, carRepository: SavedCarRepository? = null) {
     val application = LocalContext.current.applicationContext as SpottApplication
     val search = searchProvider ?: application.locationSearch
     val address = resolver ?: application.addressResolver
     val configured = mapConfigured ?: application.mapsConfigured
+    val cars = carRepository ?: application.savedCarRepository
     val nav = rememberNavController()
     fun showOnMap(id: String) {
         nav.getBackStackEntry("map").savedStateHandle["focusDraftId"] = id
@@ -42,7 +44,7 @@ fun SpottApp(repository: ParkingDraftRepository, searchProvider: LocationSearch?
     }
     NavHost(navController = nav, startDestination = "map") {
         composable("map") { entry ->
-            ParkingMapRoute(repository, search, address, configured, entry,
+            ParkingMapRoute(repository, cars, search, address, configured, entry,
                 onSavedDrafts = { nav.navigate("drafts") }, onNew = { nav.navigate("drafts/new") },
                 onUse = { selected ->
                     nav.navigate("drafts/new")
@@ -87,7 +89,7 @@ fun SpottApp(repository: ParkingDraftRepository, searchProvider: LocationSearch?
                 })
         }
         composable("location-picker") { entry ->
-            ParkingMapRoute(repository, search, address, configured, entry, picking = true,
+            ParkingMapRoute(repository, cars, search, address, configured, entry, picking = true,
                 onSavedDrafts = { nav.navigate("drafts") }, onNew = {}, onUse = { selected ->
                     nav.previousBackStackEntry?.savedStateHandle?.set(PICKED_LOCATION, selected.bundle())
                     nav.popBackStack()
@@ -97,7 +99,7 @@ fun SpottApp(repository: ParkingDraftRepository, searchProvider: LocationSearch?
 }
 
 @Composable
-private fun ParkingMapRoute(repository: ParkingDraftRepository, search: LocationSearch, resolver: AddressResolver,
+private fun ParkingMapRoute(repository: ParkingDraftRepository, cars: SavedCarRepository, search: LocationSearch, resolver: AddressResolver,
     configured: Boolean, entry: NavBackStackEntry, picking: Boolean = false,
     onSavedDrafts: () -> Unit, onNew: () -> Unit, onUse: (SelectedLocation) -> Unit,
     onDetails: (String) -> Unit, onEdit: (String) -> Unit, onBack: () -> Unit) {
@@ -105,6 +107,17 @@ private fun ParkingMapRoute(repository: ParkingDraftRepository, search: Location
         initializer { ParkingMapViewModel(repository, search, resolver, createSavedStateHandle()) }
     })
     val state by model.state.collectAsStateWithLifecycle()
+    val carModel: SavedCarViewModel = viewModel(factory = viewModelFactory {
+        initializer { SavedCarViewModel(cars, createSavedStateHandle()) }
+    })
+    val car by carModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(car.writeRevision) {
+        val consumed = entry.savedStateHandle.get<Int>("consumedCarWrite") ?: 0
+        if (car.writeRevision > consumed) {
+            model.clearSelection()
+            entry.savedStateHandle["consumedCarWrite"] = car.writeRevision
+        }
+    }
     val searchState by model.search.collectAsStateWithLifecycle()
     val focusId by entry.savedStateHandle.getStateFlow<String?>("focusDraftId", null).collectAsStateWithLifecycle()
     val seed by entry.savedStateHandle.getStateFlow<Bundle?>(PICKED_LOCATION, null).collectAsStateWithLifecycle()
@@ -113,18 +126,37 @@ private fun ParkingMapRoute(repository: ParkingDraftRepository, search: Location
     }
     LaunchedEffect(focusId, state.loading, state.drafts) {
         if (!state.loading && focusId != null && state.drafts.any { it.id == focusId }) {
+            carModel.cancel()
             model.clearSelection()
             model.selectDraft(focusId!!)
             entry.savedStateHandle["focusDraftId"] = null
         }
     }
-    ParkingMapScreen(state, configured, picking, model::openSearch, onSavedDrafts, onNew, onUse,
-        model::selectPoint, { id ->
+    ParkingMapScreen(state.copy(savedCar = car.location, selectingCar = car.choosing), configured, picking, { if (car.showingDetails) carModel.cancel(); model.openSearch() }, onSavedDrafts, onNew, onUse,
+        { point ->
+            if (!car.busy) {
+                if (car.showingDetails) carModel.cancel()
+                model.selectPoint(point)
+            }
+        }, { id ->
             if (picking) state.drafts.firstOrNull { it.id == id }?.let { draft ->
                 draft.mapPointOrNull()?.let { model.setSelection(SelectedLocation(it, draft.location)) }
-            } else model.selectDraft(id)
+            } else if (!car.busy) { carModel.cancel(); model.selectDraft(id) }
         }, model::renameSelection, model::clearSelection,
-        model::centerOn, model::cameraMoved, model::retryDrafts, onDetails, onEdit, onBack)
+        model::centerOn, model::cameraMoved, model::retryDrafts, onDetails, onEdit, onBack,
+        car = car, onBeginCar = { adjust ->
+            val candidate = if (adjust) car.location?.let { SelectedLocation(it.point) } else state.selection
+            model.clearSelection()
+            carModel.begin(adjust)
+            candidate?.let(model::setSelection)
+        }, onConfirmCar = carModel::confirm, onCancelCar = { carModel.cancel(); model.clearSelection() },
+        onCarDetails = {
+            if (!car.busy) {
+                if (picking) car.location?.let { model.setSelection(SelectedLocation(it.point)) }
+                else { model.clearSelection(); carModel.cancel(); carModel.showDetails(); car.location?.let { model.centerOn(it.point) } }
+            }
+        },
+        onClearCar = carModel::clear, onRetryCar = carModel::retry)
     if (searchState.active) PlaceSearchDialog(searchState, model.searchAvailable, model::updateQuery, model::chooseSuggestion, model::closeSearch)
 }
 

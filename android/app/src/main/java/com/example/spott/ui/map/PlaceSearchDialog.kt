@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -24,16 +26,18 @@ import com.example.spott.map.PlaceSuggestion
 @Composable
 fun PlaceSearchDialog(state: PlaceSearchState, available: Boolean, onQuery: (String) -> Unit,
     onChoose: (PlaceSuggestion) -> Unit, onClose: () -> Unit) {
+    val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier
             .systemBarsPadding().imePadding().padding(12.dp).widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.9f)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!compactHeight) Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
                     Text("Where to park?", style = MaterialTheme.typography.headlineSmall)
                 }
                 OutlinedTextField(value = state.query, onValueChange = onQuery, singleLine = true,
                     enabled = available, label = { Text("Search places") }, modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = { if (compactHeight) IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") } },
                     trailingIcon = { if (state.query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, "Clear search") } })
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when {
@@ -56,11 +60,19 @@ fun PlaceSearchDialog(state: PlaceSearchState, available: Boolean, onQuery: (Str
                         }
                         HorizontalDivider()
                     }
+                    if (compactHeight) item { SearchAttribution() }
                 }
-                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                TextButton(onClick = { uriHandler.openUri("https://www.geoapify.com/") }) { Text("Powered by Geoapify") }
-                TextButton(onClick = { uriHandler.openUri("https://www.openstreetmap.org/copyright") }) { Text("© OpenStreetMap contributors") }
+                if (!compactHeight) SearchAttribution()
             }
         }
+    }
+}
+
+@Composable
+private fun SearchAttribution() {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = { uriHandler.openUri("https://www.geoapify.com/") }) { Text("Geoapify", style = MaterialTheme.typography.labelSmall) }
+        TextButton(onClick = { uriHandler.openUri("https://www.openstreetmap.org/copyright") }) { Text("OpenStreetMap", style = MaterialTheme.typography.labelSmall) }
     }
 }

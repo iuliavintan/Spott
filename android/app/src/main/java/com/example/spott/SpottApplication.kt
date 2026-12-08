@@ -12,9 +12,12 @@ class SpottApplication : Application() {
     val mapsConfigured get() = true
     val locationSearch by lazy { GeoapifyLocationSearch(getString(R.string.geoapify_api_key)) }
     val addressResolver by lazy { AndroidAddressResolver(this) }
-    // One database for the process; the application context cannot retain an Activity.
-    val draftRepository: ParkingDraftRepository by lazy {
-        val database = Room.databaseBuilder(this, DraftDatabase::class.java, "spott-drafts.db").build()
-        RoomParkingDraftRepository(database.draftDao())
+    private val database by lazy {
+        Room.databaseBuilder(this, DraftDatabase::class.java, "spott-drafts.db")
+            .addMigrations(DraftDatabase.MIGRATION_1_2).build()
+    }
+    val draftRepository: ParkingDraftRepository by lazy { RoomParkingDraftRepository(database.draftDao()) }
+    val savedCarRepository: com.example.spott.car.SavedCarRepository by lazy {
+        com.example.spott.car.RoomSavedCarRepository(database.savedCarDao())
     }
 }

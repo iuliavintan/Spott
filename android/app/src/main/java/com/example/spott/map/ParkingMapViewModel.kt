@@ -19,7 +19,9 @@ data class MapUiState(
     val resolvingAddress: Boolean = false,
     val selectedDraftId: String? = null,
     val cameraTarget: GeoPoint = GeoPoint.Timisoara,
-    val cameraRequest: Int = 0
+    val cameraRequest: Int = 0,
+    val savedCar: com.example.spott.car.SavedCarLocation? = null,
+    val selectingCar: Boolean = false
 ) {
     val markers: List<ParkingReportDraft> get() = drafts.filter { it.mapPointOrNull() != null }
     val selectedDraft: ParkingReportDraft? get() = drafts.firstOrNull { it.id == selectedDraftId }
